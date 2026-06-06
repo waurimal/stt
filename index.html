@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>무료 온디바이스 음성 전사기</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; max-width: 650px; margin: 40px auto; padding: 20px; background-color: #f0f4f8; color: #333; }
+        .container { background-color: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h2 { text-align: center; color: #1a365d; margin-bottom: 25px; }
+        .status-box { background-color: #edf2f7; padding: 15px; border-radius: 6px; font-size: 14px; margin-bottom: 20px; border-left: 4px solid #3182ce; }
+        input[type="file"] { width: 100%; padding: 15px; margin: 10px 0; border: 2px dashed #cbd5e0; border-radius: 6px; cursor: pointer; box-sizing: border-box; }
+        button { width: 100%; padding: 14px; background-color: #3182ce; color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; transition: background 0.2s; }
+        button:hover { background-color: #2b6cb0; }
+        button:disabled { background-color: #cbd5e0; cursor: not-allowed; }
+        textarea { width: 100%; height: 220px; margin-top: 20px; padding: 12px; border: 1px solid #cbd5e0; border-radius: 6px; box-sizing: border-box; resize: vertical; font-size: 15px; line-height: 1.6; }
+        .progress-bar { height: 4px; background-color: #3182ce; width: 0%; transition: width 0.1s; margin-top: 5px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>🎙️ 100% 무료 온디바이스 전사기</h2>
+    
+    <div class="status-box" id="statusMessage">
+        🤖 AI 엔진 초기화 중... 잠시만 기다려주세요. (약 30MB의 경량 모델을 브라우저에 다운로드합니다.)
+        <div class="progress-bar" id="progressBar"></div>
+    </div>
+
+    <label for="audioFile"><b>오디오 파일 선택 (wav, mp3 등):</b></label>
+    <input type="file" id="audioFile" accept="audio/*" disabled>
+
+    <button id="transcribeBtn" onclick="transcribeAudio()" disabled>텍스트로 변환하기</button>
+
+    <textarea id="resultText" placeholder="변환된 텍스트가 여기에 표시됩니다..." readonly></textarea>
+</div>
+
+<!-- 오디오 디코딩 및 AI 구동을 위한 외부 스크립트 로드 -->
+<script type="module">
+    import { pipeline } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.14.0';
+
+    let transcriber = null;
+    const statusBox = document.getElementById('statusMessage');
+    const fileInput = document.getElementById('audioFile');
+    const btn = document.getElementById('transcribeBtn');
+    const progressBar = document.getElementById('progressBar');
+
+    // 1. 페이지 로드 시 AI 모델 백그라운드 다운로드 및 로드
+    async function initAI() {
+        try {
+            transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+                progress_callback: (data) => {
+                    if (data.status === 'progress') {
+                        progressBar.style.width = `${data.progress}%`;
+                        statusBox.innerHTML = `⏳ 모델 다운로드 중: ${Math.round(data.progress)}%`;
+                    } else if (data.status === 'ready') {
+                        statusBox.innerHTML = `✅ 준비 완료! 이제 외부 서버 전송 없이 안전하게 무료로 이용할 수 있습니다.`;
+                        fileInput.disabled = false;
+                        btn.disabled = false;
+                    }
+                }
+            });
+        } catch (error) {
+            statusBox.innerHTML = `❌ 모델 로드 실패: ${error.message}<br>인터넷 연결을 확인하고 새로고침해 주세요.`;
+        }
+    }
+
+    window.transcribeAudio = async function() {
+        if (!transcriber) return;
+        if (fileInput.files.length === 0) {
+            alert("파일을 선택해 주세요.");
+            return;
+        }
+
+        const file = fileInput.files[0];
+        btn.innerText = "⏳ 음성 분석 및 텍스트 변환 중...";
+        btn.disabled = true;
+        document.getElementById('resultText').value = "";
+
+        try {
+            // Web Audio API를 사용해 오디오 파일을 모델이 이해할 수 있는 오디오 버퍼(16kHz)로 변환
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+            const arrayBuffer = await file.arrayBuffer();
+            const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            
+            // 모노 채널 데이터 추출
+            const audioData = audioBuffer.getChannelData(0);
+
+            // AI 전사 실행 (한국어 지정)
+            const output = await transcriber(audioData, {
+                language: 'korean',
+                task: 'transcribe'
+            });
+
+            document.getElementById('resultText').value = output.text;
+
+        } catch (error) {
+            alert("변환 중 오류 발생: " + error.message);
+        } finally {
+            btn.innerText = "텍스트로 변환하기";
+            btn.disabled = false;
+        }
+    }
+
+    // 초기화 시작
+    initAI();
+</script>
+
+</body>
+</html>
